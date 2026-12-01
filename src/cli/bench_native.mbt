@@ -64,11 +64,11 @@ pub fn profile_decode(path : String, iters : Int32) -> Int32 {
     m.cache.reset()
   }
   let t_full = @engine.monotonic_seconds() - t3
-  let macs_lm = Double::from_int(cfg.vocab_size * cfg.n_embd)
-  let macs_ffn = Double::from_int(3 * cfg.n_embd * cfg.n_ff)
-  let macs_attn = Double::from_int(4 * cfg.n_embd * cfg.n_embd)
+  let macs_lm = (cfg.vocab_size * cfg.n_embd).to_double()
+  let macs_ffn = (3 * cfg.n_embd * cfg.n_ff).to_double()
+  let macs_attn = (4 * cfg.n_embd * cfg.n_embd).to_double()
   let show = fn(label : String, t : Double, macs : Double) {
-    let per_iter = t / Double::from_int(iters)
+    let per_iter = t / iters.to_double()
     let rate = macs / per_iter / 1000000.0
     println(
       "\{label}: \{(per_iter * 1000.0).to_string()} ms/iter, \{(macs / 1000000.0).to_string()} MMACs, \{rate.to_string()} MMACs/s",
@@ -80,9 +80,9 @@ pub fn profile_decode(path : String, iters : Int32) -> Int32 {
   show(
     "full forward",
     t_full,
-    macs_lm + Double::from_int(cfg.n_layer) * (macs_ffn + macs_attn),
+    macs_lm + cfg.n_layer.to_double() * (macs_ffn + macs_attn),
   )
-  let per_token = t_full / Double::from_int(iters)
+  let per_token = t_full / iters.to_double()
   if per_token > 0.0 {
     println(
       "=> \{(1.0 / per_token).to_string()} tok/s implied by the forward alone",

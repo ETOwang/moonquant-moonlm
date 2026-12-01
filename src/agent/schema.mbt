@@ -111,7 +111,7 @@ pub fn string(name~ : String, description~ : String, min_len? : Int32) -> Field 
   base["type"] = Json::string("string")
   base["description"] = Json::string(description)
   match min_len {
-    Some(n) => base["minLength"] = Json::number(Double::from_int(n))
+    Some(n) => base["minLength"] = Json::number(n.to_double())
     None => ()
   }
   let schema = Json::object(base)
@@ -144,7 +144,7 @@ pub fn integer(
   base["type"] = Json::string("integer")
   base["description"] = Json::string(description)
   match minimum {
-    Some(n) => base["minimum"] = Json::number(Double::from_int(n))
+    Some(n) => base["minimum"] = Json::number(n.to_double())
     None => ()
   }
   let schema = Json::object(base)
@@ -156,7 +156,7 @@ pub fn integer(
         }
         match minimum {
           Some(min) =>
-            if n < Double::from_int(min) {
+            if n < min.to_double() {
               Err({ path, message: "must be >= \{min}", })
             } else {
               Ok(n.to_int().to_string())

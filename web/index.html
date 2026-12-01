@@ -170,6 +170,7 @@
 
 <script type="module">
 import { InferenceClient } from './worker-client.mjs';
+import { answerLocally } from './local-tools.mjs';
 const client = new InferenceClient();
 
 const $ = (id) => document.getElementById(id);
@@ -347,13 +348,29 @@ async function generate(prompt, maxNew, temperature, options = { mode: 'raw' }) 
 
 $('run').addEventListener('click', async () => {
   if (handle === null || busy) return;
+  const prompt = $('prompt').value;
+  if ($('mode').value === 'chat') {
+    const local = answerLocally(prompt);
+    if (local) {
+      $('out').textContent = local.text;
+      $('tokids').textContent = '本地规则答复，无模型 token';
+      for (const id of ['m-tok', 'm-pre', 'm-dec']) $(id).textContent = '—';
+      log(
+        local.kind === 'calculator'
+          ? '本地计算器：精确结果，未调用模型'
+          : '本地规则：身份说明，未调用模型',
+        'ok',
+      );
+      return;
+    }
+  }
   setBusy(true);
   $('out').textContent = '';
   $('tokids').textContent = '';
   for (const id of ['m-tok', 'm-pre', 'm-dec']) $(id).textContent = '—';
   const start = performance.now();
   try {
-    const result = await generate($('prompt').value,
+    const result = await generate(prompt,
       Number($('maxnew').value), Number($('temp').value), {
         mode: $('mode').value, penalty: Number($('penalty').value), topP: Number($('topp').value),
       });

@@ -5,7 +5,7 @@ pub fn format_chat(profile : String, user : String) -> Result[String, String] {
     "smollm2" =>
       "You are a helpful AI assistant named SmolLM, trained by Hugging Face"
     "qwen2.5" =>
-      "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
+      "You are Qwen, created by Alibaba Cloud. You are a helpful assistant. Answer in the language of the user. Be concise and factual. Do not claim exceptional intelligence or abilities; if you are unsure, say so."
     _ =>
       return Err(
         "Unsupported chat template: choose raw completion or a supported SmolLM2/Qwen2.5 model",

@@ -562,9 +562,9 @@ fn rope_in_place(
       // Unchanged from the original llama implementation: pair (2i, 2i+1).
       for i = 0; i < n_pairs; i = i + 1 {
         // freq = theta^(-2i/head_dim)
-        let exponent = -2.0 * Double::from_int(i) / Double::from_int(head_dim)
+        let exponent = -2.0 * i.to_double() / head_dim.to_double()
         let freq = @math.pow(theta, exponent)
-        let angle = Double::from_int(pos) * freq
+        let angle = pos.to_double() * freq
         let c = Float::from_double(@math.cos(angle))
         let s = Float::from_double(@math.sin(angle))
         let a = x[offset + 2 * i]
@@ -579,9 +579,9 @@ fn rope_in_place(
       // n_rot/2, not two copies of the same rotation.
       let half = n_pairs
       for i = 0; i < n_pairs; i = i + 1 {
-        let exponent = -2.0 * Double::from_int(i) / Double::from_int(head_dim)
+        let exponent = -2.0 * i.to_double() / head_dim.to_double()
         let freq = @math.pow(theta, exponent)
-        let angle = Double::from_int(pos) * freq
+        let angle = pos.to_double() * freq
         let c = Float::from_double(@math.cos(angle))
         let s = Float::from_double(@math.sin(angle))
         let a = x[offset + i]
@@ -688,7 +688,7 @@ pub fn Model::forward(
     }
     // 6. Attention over positions 0..=pos.
     let n_pos = pos + 1
-    let scale = Float::from_double(1.0 / Double::from_int(head_dim).sqrt())
+    let scale = Float::from_double(1.0 / head_dim.to_double().sqrt())
     let heads_per_kv = cfg.heads_per_kv()
     for h = 0; h < n_head; h = h + 1 {
       let kvh = h / heads_per_kv

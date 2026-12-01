@@ -1,36 +1,50 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-10-20T13:56:26+00:00",
-  "size_measured_at": "2026-10-22",
+  "generated_at": "2026-12-01T01:15:51+00:00",
   "configuration": {
-    "toolchain": "0.1.20260819",
+    "toolchain": "0.1.20261126",
     "toolchain_expected": "0.1.20260819",
-    "toolchain_matches": true,
+    "toolchain_matches": false,
     "platform": "Windows-11-10.0.26100-SP0",
     "machine": "AMD64",
     "threads": 1,
     "build": "release"
   },
-  "model": {
-    "path_name": "SmolLM2-135M-Instruct-Q8_0.gguf",
-    "size_bytes": 144811360,
-    "sha256": "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83",
-    "sha256_matches_expected": true
-  },
+  "model": null,
   "metrics": {
-    "native_exe_kb": 669,
-    "web_js_kb": 655,
-    "web_brotli_kb": 74.5,
-    "cold_start_ms": 283.4,
-    "prefill_tok_s": 16.02563916422071,
-    "decode_tok_s": 15.351403544298991,
-    "throughput_tokens": 64,
-    "peak_memory_mb": 189.8,
-    "steady_memory_mb": 183.4,
-    "browser_load_ms": 279.0,
-    "browser_decode_tok_s": 6.324,
-    "browser_tokens": 16,
-    "browser_note": null
+    "native_exe_kb": 680.0,
+    "web_js_kb": 422.3,
+    "web_brotli_kb": 63.8,
+    "cold_start_ms": {
+      "value": null,
+      "skipped": true,
+      "reason": "run with --no-model; size-only benchmark"
+    },
+    "prefill_tok_s": {
+      "value": null,
+      "skipped": true,
+      "reason": "run with --no-model; size-only benchmark"
+    },
+    "decode_tok_s": {
+      "value": null,
+      "skipped": true,
+      "reason": "run with --no-model; size-only benchmark"
+    },
+    "peak_memory_mb": {
+      "value": null,
+      "skipped": true,
+      "reason": "run with --no-model; size-only benchmark"
+    },
+    "browser_decode_tok_s": {
+      "value": null,
+      "skipped": true,
+      "reason": "run with --no-model; size-only benchmark"
+    },
+    "browser_load_ms": {
+      "value": null,
+      "skipped": true,
+      "reason": "run with --no-model; size-only benchmark"
+    }
   },
   "gates": {
     "native_exe_limit_kb": 700,

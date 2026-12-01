@@ -4,10 +4,9 @@ env:
   # Floor, not a pin: the installer can only fetch "latest" (every versioned
   # /binaries/<version>/... path answers 403), so an exact-match assertion
   # would go red on each upstream release for no reason. Numeric comparison,
-  # so 0.10.18 is below 0.10.19 while 0.11 and 1.0 still pass.
-  # Official stable CI: moon 0.1.20261104 / moonc v0.10.20.
-  # Old 0.10.19 preview builds from October do not implement #derive yet.
-  MOONC_MIN: "0.10.19"
+  # Compared as SemVer, including prerelease identifiers: rc1 is accepted.
+  # Last verified locally: moon 0.1.20261126 / moonc v1.0.0-rc1.
+  MOONC_MIN: "1.0.0-rc1"
 
 on:
   push:
@@ -26,6 +25,9 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
+      - name: Install browser build dependencies
+        run: npm ci
+
       # The gguf packages (and the fixtures they carry) live in the published
       # `soehi/gguf` module, not in this tree. Its fixture generator moved with
       # them, so there is nothing here to regenerate or diff; the module is
@@ -38,20 +40,7 @@ jobs:
         run: |
           moon version
           moonc -v
-          got=$(moonc -v | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
-          if [ -z "$got" ]; then
-            echo "::error::could not parse a version out of 'moonc -v'"
-            exit 1
-          fi
-          if ! awk -F. -v g="$got" -v m="$MOONC_MIN" 'BEGIN {
-                split(g, a, "."); split(m, b, ".");
-                if (a[1] > b[1] || (a[1] == b[1] && (a[2] > b[2] ||
-                    (a[2] == b[2] && a[3] >= b[3])))) exit 0;
-                exit 1
-              }'; then
-            echo "::error::moonc >= $MOONC_MIN required, got v$got"
-            exit 1
-          fi
+          python tools/check_toolchain.py "$(moonc -v)" "$MOONC_MIN"
 
       # moon.mod consumes soehi/gguf from the registry; a fresh checkout has no
       # local index, so resolve before checking.
@@ -96,6 +85,9 @@ jobs:
       - name: Verify tokenizer fixture attribution and hashes
         run: python tools/check_tokenizer_provenance.py
 
+      - name: Test browser-local deterministic tools
+        run: node --test web/local-tools.test.mjs
+
       - name: Assemble worker-enabled browser demo
         run: python tools/serve_web.py --skip-build --no-serve
 
@@ -139,16 +131,16 @@ jobs:
           irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
           "$HOME\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
+      - name: Install browser build dependencies
+        run: npm ci
+
       - name: Assert toolchain
         shell: pwsh
         run: |
           moon version
           moonc -v
           $raw = (moonc -v | Out-String).Trim()
-          if ($raw -notmatch '^v(\d+\.\d+\.\d+)') { Write-Error "unparsable moonc -v: $raw"; exit 1 }
-          $got = [version]$Matches[1]
-          $min = [version]$env:MOONC_MIN
-          if ($got -lt $min) { Write-Error "moonc >= $($env:MOONC_MIN) required, got v$got"; exit 1 }
+          python tools/check_toolchain.py $raw $env:MOONC_MIN
 
       - name: Resolve registry dependencies
         run: moon update

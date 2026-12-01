@@ -8,11 +8,17 @@ Publish order: soehi/gguf -> soehi/moonlm -> soehi/edgeflow.
 - Clarify browser model guidance: SmolLM2-135M is for lightweight English
   demos; chat-format detection does not validate answer quality, and small
   Qwen models still require checking their answers.
-- Migrate to MoonBit compiler 0.10.19: explicit-width integer names, attribute
-  derives, current StringBuilder/Bytes view APIs, and explicit trait-method
-  extensions preserving existing method-style calls.
+- Add explicitly labelled local rules for identity questions and simple
+  arithmetic, with exact accumulated values for addition chains. Refine the
+  Qwen system prompt to require concise, factual answers without capability
+  claims.
+- Update the MoonBit toolchain baseline to compiler 1.0.0-rc1. Replace the
+  deprecated `Double::from_int` conversions with `to_double()` methods so the
+  strict-warning checks pass under the release-candidate compiler.
+- Minify the deployed browser bundle with a pinned Terser release and gate the
+  actual `web/dist/web.js` artifact, keeping the existing 80 KB brotli ceiling.
 - Qualify blackbox-test package references; keep Result-returning public APIs
-  unchanged. CI requires moonc >= 0.10.19 and rejects other migration warnings.
+  unchanged. CI requires moonc >= 1.0.0-rc1 and rejects other warnings.
 - Update fixture generators to emit Int32 while retaining tokenizer data and
   attribution. Historical benchmark reports retain their original toolchain.
 

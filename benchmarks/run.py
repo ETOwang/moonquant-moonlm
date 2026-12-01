@@ -54,7 +54,7 @@ EXPECTED_MODEL_SHA256 = (
 )
 
 NATIVE_EXE = REPO_ROOT / "_build" / "native" / "release" / "build" / "cli" / "cli.exe"
-WEB_JS = REPO_ROOT / "_build" / "js" / "release" / "build" / "web" / "web.js"
+WEB_JS = REPO_ROOT / "web" / "dist" / "web.js"
 
 # Gate thresholds. CI enforces the size ones; `gate.py` enforces the memory one.
 # Linux links a larger runtime, so the native ceiling is per platform.
@@ -109,7 +109,10 @@ def brotli_size(path: Path) -> int:
 
 def build_all() -> None:
     run(["moon", "build", "--target", "native", "--release", "--strip"], cwd=REPO_ROOT)
-    run(["moon", "build", "src/web", "--target", "js", "--release"], cwd=REPO_ROOT)
+    run(
+        [sys.executable, "tools/serve_web.py", "--no-serve"],
+        cwd=REPO_ROOT,
+    )
 
 
 def measure_sizes() -> dict:
@@ -123,7 +126,9 @@ def measure_sizes() -> dict:
             f"missing {NATIVE_EXE} (found: {nearby}); run a native release build"
         )
     if not WEB_JS.exists():
-        raise RuntimeError(f"missing {WEB_JS}; run the js release build")
+        raise RuntimeError(
+            f"missing {WEB_JS}; run `python tools/serve_web.py --no-serve`"
+        )
     raw = WEB_JS.stat().st_size
     brotli = brotli_size(WEB_JS)
     return {

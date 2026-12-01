@@ -138,7 +138,7 @@ fn validate_at(
         String(s) => {
           match props.get("minLength") {
             Some(Number(min, ..)) =>
-              if Double::from_int(s.length()) < min {
+              if s.length().to_double() < min {
                 return Err({
                   path,
                   message: "must be at least \{min} characters",
@@ -148,7 +148,7 @@ fn validate_at(
           }
           match props.get("maxLength") {
             Some(Number(max, ..)) =>
-              if Double::from_int(s.length()) > max {
+              if s.length().to_double() > max {
                 return Err({
                   path,
                   message: "must be at most \{max} characters",

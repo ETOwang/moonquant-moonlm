@@ -28,6 +28,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(REPO, "web")
 DIST = os.path.join(WEB, "dist")
 BUNDLE = os.path.join(REPO, "_build", "js", "release", "build", "web", "web.js")
+TERSER = os.path.join(REPO, "node_modules", "terser", "bin", "terser")
 
 
 def compile_engine():
@@ -50,14 +51,35 @@ def assemble():
     print("[2/2] assembling web/dist/")
     os.makedirs(DIST, exist_ok=True)
     shutil.copy2(os.path.join(WEB, "index.html"), os.path.join(DIST, "index.html"))
-    for name in ("worker-client.mjs", "inference-worker.mjs"):
+    for name in ("worker-client.mjs", "inference-worker.mjs", "local-tools.mjs"):
         shutil.copy2(os.path.join(WEB, name), os.path.join(DIST, name))
     if not os.path.isfile(BUNDLE):
         raise SystemExit(
             f"web.js is missing: {BUNDLE}\nrun without --skip-build to compile it")
-    shutil.copy2(BUNDLE, os.path.join(DIST, "web.js"))
+    if not os.path.isfile(TERSER):
+        raise SystemExit(
+            "terser is missing: run `npm ci` before assembling the browser demo")
+    subprocess.run(
+        [
+            "node",
+            TERSER,
+            BUNDLE,
+            "--compress",
+            "--mangle",
+            "--comments",
+            "false",
+            "--output",
+            os.path.join(DIST, "web.js"),
+        ],
+        cwd=REPO,
+        check=True,
+        shell=False,
+    )
     print(f"  web/dist/index.html")
-    print(f"  web/dist/web.js  ({os.path.getsize(os.path.join(DIST, 'web.js')) / 1024:.0f} KB)")
+    print(
+        f"  web/dist/web.js  "
+        f"({os.path.getsize(os.path.join(DIST, 'web.js')) / 1024:.0f} KB minified)"
+    )
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

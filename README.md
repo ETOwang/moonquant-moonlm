@@ -126,7 +126,7 @@ moon run src/examples/generate --target native --release -- model.gguf "The capi
 
 加载、预填充与生成均在 Web Worker 中执行，通过消息持续更新文本和指标；停止会终止 Worker，之后需重新加载模型，验证方式见 [docs/browser.md](docs/browser.md)。
 
-0.3.0 默认使用单轮对话，适配 SmolLM2／Qwen2.5 的 ChatML 模板，提供 Top-p、重复惩罚和重复循环停止提示；原始续写模式保留用于对拍。具体边界与真实模型质量检查见 [docs/browser.md](docs/browser.md)。
+0.3.0 默认使用单轮对话，适配 SmolLM2／Qwen2.5 的 ChatML 模板，提供 Top-p、重复惩罚和重复循环停止提示；原始续写模式保留用于对拍。身份问题和简单算式由页面本地规则给出，并明确标注“未调用模型”；分步加法会列出每个累加值。具体边界与真实模型质量检查见 [docs/browser.md](docs/browser.md)。
 
 | 交付物 | 状态 |
 |---|---|
@@ -195,7 +195,7 @@ grep），多步"列目录 → 读文件 → 总结"0/2 完成——模型拿到
 
 ## 构建与测试
 
-需要 [MoonBit 官方稳定工具链](https://www.moonbitlang.com/download/)（`moonc >= 0.10.19`，支持 `#derive` 语法）。CI 当前使用 `moon 0.1.20261104` / `moonc v0.10.20`。编译器版本与 `moon` 工具版本是两个不同编号；2026-10-30 的旧预览构建虽然也标记为 0.10.19，但不支持新的 `#derive`，需要更新到官方稳定版。
+需要 [MoonBit 官方工具链](https://www.moonbitlang.com/download/)（`moonc >= 1.0.0-rc1`）和 Node.js/npm（浏览器构建与测试）。本仓库已迁移到 `1.0.0-rc1` 当前 API；CI 安装最新工具链并执行 SemVer 下限检查。先运行一次 `npm ci`，浏览器产物会以固定版本的 Terser 压缩。
 
 ```bash
 moon check   --target native    # 双 target 静态检查

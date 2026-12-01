@@ -456,7 +456,7 @@ let sbyte_table : Array[Int32] = {
 let sbyte_double_table : FixedArray[Double] = {
   let t : FixedArray[Double] = FixedArray::make(256, 0.0)
   for i = 0; i < 256; i = i + 1 {
-    t[i] = Double::from_int(if i >= 128 { i - 256 } else { i })
+    t[i] = (if i >= 128 { i - 256 } else { i }).to_double()
   }
   t
 }

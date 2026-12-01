@@ -13,9 +13,9 @@ calibrated against and why they have the slack they do.
 | Item | Value |
 |---|---|
 | MoonBit | `0.1.20260819` (original baseline) |
-| Official stable toolchain in CI | `moon 0.1.20261104` / `moonc v0.10.20` (minimum supported stable compiler: `0.10.19`) |
+| Official toolchain in CI | latest `moon` / `moonc >= 1.0.0-rc1` |
 | Target (native) | `native`, `--release` |
-| Target (browser) | `js`, `--release` |
+| Target (browser) | `js`, `--release`, Terser 5.51.4 (compress + mangle) |
 | Threads | 1 (single-threaded; the engine has no threading) |
 
 The toolchain version matters because code generation changes between
@@ -24,7 +24,7 @@ version it actually used and warns when it differs from the baseline above.
 
 CI is different: upstream serves no versioned toolchain artifacts (every
 `/binaries/<version>/...` path answers 403; only `latest` resolves), so CI
-installs `latest` and asserts a **floor** of `moonc >= 0.10.19` rather than an
+installs `latest` and asserts a **floor** of `moonc >= 1.0.0-rc1` rather than an
 exact string. An exact assertion goes red on every upstream release without
 the code changing. The tradeoff is that a future release could break the
 build; "last verified" is the version to fall back to when that happens.

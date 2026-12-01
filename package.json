@@ -1,0 +1,8 @@
+{
+  "name": "moonlm-browser-tools",
+  "private": true,
+  "description": "Build-time minification for the MoonLM browser demo",
+  "devDependencies": {
+    "terser": "5.51.4"
+  }
+}

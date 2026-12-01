@@ -465,7 +465,7 @@ fn run_bench(args : Array[String]) -> Int32 {
   let prefill_seconds = @engine.monotonic_seconds() - prefill_start
   if tokens.length() > 0 {
     println(
-      "prefill:  \{tokens.length()} tokens in \{(prefill_seconds * 1000.0).to_string()} ms (\{(Double::from_int(tokens.length()) / prefill_seconds).to_string()} tok/s)",
+      "prefill:  \{tokens.length()} tokens in \{(prefill_seconds * 1000.0).to_string()} ms (\{(tokens.length().to_double() / prefill_seconds).to_string()} tok/s)",
     )
   }
   let rng = @sampler.Rng::new(42UL)
@@ -495,7 +495,7 @@ fn run_bench(args : Array[String]) -> Int32 {
     produced = produced + 1
   }
   let decode_seconds = @engine.monotonic_seconds() - decode_start
-  let tps = Double::from_int(produced) / decode_seconds
+  let tps = produced.to_double() / decode_seconds
   println(
     "decode:   \{produced} tokens in \{(decode_seconds * 1000.0).to_string()} ms (\{tps.to_string()} tok/s)",
   )

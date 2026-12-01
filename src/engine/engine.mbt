@@ -56,7 +56,7 @@ pub fn GenerationStats::tokens_per_second(self : GenerationStats) -> Double {
   if self.decode_seconds <= 0.0 {
     0.0
   } else {
-    Double::from_int(self.generated_tokens) / self.decode_seconds
+    self.generated_tokens.to_double() / self.decode_seconds
   }
 }
 

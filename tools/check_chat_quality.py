@@ -46,6 +46,22 @@ def main():
                 assert ('SmolLM2' if args.profile == 'smollm2' else 'Qwen2.5') in hint, hint
                 page.locator('#maxnew').fill('128')
                 page.locator('#temp').fill('0')
+                if args.profile == 'qwen2.5':
+                    page.locator('#prompt').fill('你是什么，你智商怎么这么低')
+                    page.locator('#run').click()
+                    page.wait_for_function('!document.getElementById("run").disabled')
+                    output = page.locator('#out').inner_text()
+                    reason = page.locator('#loadlog > div').last.inner_text()
+                    assert 'MoonBit' in output and '本地规则' in reason, (output, reason)
+                    assert 'token ids:' not in page.locator('#tokids').inner_text()
+                    results.append({
+                        'case': 'identity_local',
+                        'prompt': '你是什么，你智商怎么这么低',
+                        'output': output,
+                        'termination': reason,
+                        'route': 'local',
+                        'passed': True,
+                    })
                 for name, prompt, expected in cases:
                     page.locator('#prompt').fill(prompt)
                     page.locator('#run').click()
@@ -57,7 +73,9 @@ def main():
                         values = iter(map(int, re.findall(r'\d+', output)))
                         passed = passed and all(any(value == target for value in values) for target in [3, 6, 10, 15])
                     results.append({'case': name, 'prompt': prompt, 'output': output,
-                                    'termination': reason, 'passed': passed})
+                                    'termination': reason,
+                                    'route': 'local' if name == 'arithmetic' else 'model',
+                                    'passed': passed})
                     page.screenshot(path=str(dest / (name + '.png')), full_page=True)
                 # Exercise the non-greedy top-p path without assuming one answer string.
                 page.locator('#prompt').fill('Say hello briefly.')

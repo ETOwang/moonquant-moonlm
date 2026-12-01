@@ -19,6 +19,14 @@ SmolLM2-135M is a lightweight English demo, not a recommended Chinese chat
 model. Qwen2.5-0.5B-Instruct can be used for Chinese experiments, but its
 answers can still be incorrect or repetitive; sampling controls do not add
 knowledge or reasoning ability to a model.
+
+Chat mode also handles two narrow, verifiable requests with local rules: an
+identity question receives an accurate description of MoonLM, and a simple
+arithmetic expression receives an exact result (with each accumulated value
+when the expression is an addition/subtraction chain). The page labels these
+responses as local and records that no model tokens were generated. This keeps
+basic facts and arithmetic independent of small-model hallucination; it does not
+turn the language model into a general calculator or knowledge engine.
 Role delimiters in a user message are rejected to avoid breaking the wrapper.
 
 Chat uses a default repetition penalty of 1.1 over the previous 64 output
