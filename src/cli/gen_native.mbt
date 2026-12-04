@@ -165,11 +165,31 @@ fn run_tokenize(args : Array[String]) -> Int32 {
     }
   }
   let ids = engine.tokenizer.encode(text)
-  let back = engine.tokenizer.decode(ids)
+  let stream = engine.tokenizer.stream_decoder()
   println("tokens: \{ids.length()}")
   for i, id in ids {
-    let piece = engine.tokenizer.decode([id])
+    let piece = match stream.push(id) {
+      Ok(piece) => piece
+      Err(e) => {
+        println("error: \{e.message()}")
+        return 1
+      }
+    }
     println("  [\{i}] \{id}\t\{@gguf.quote_short(piece)}")
+  }
+  match stream.finish() {
+    Ok(_) => ()
+    Err(e) => {
+      println("error: \{e.message()}")
+      return 1
+    }
+  }
+  let back = match engine.tokenizer.decode_strict(ids) {
+    Ok(back) => back
+    Err(e) => {
+      println("error: \{e.message()}")
+      return 1
+    }
   }
   if back == text {
     println("round-trip: exact")
@@ -211,21 +231,29 @@ fn run_generate(args : Array[String]) -> Int32 {
   } else {
     prompt
   }
-  // Print each piece as it is produced. A multi-byte character can span two
-  // tokens, so a piece on its own is not always printable text; the caller that
-  // needs clean output should decode the accumulated tokens instead, which is
-  // what the final summary line does.
+  // Stream through a decoder that buffers an incomplete trailing UTF-8
+  // sequence: a multi-byte character may span two tokens, and decoding each
+  // token alone would print U+FFFD for it.
   let ids : Array[Int32] = []
+  let stream = engine.tokenizer.stream_decoder()
+  let mut decode_error : String? = None
   let result = @engine.Engine::generate(
     engine,
     full_prompt,
     opts.max_tokens,
     opts.sampler,
     opts.seed,
-    fn(id, piece) {
+    fn(id, _piece) {
       ids.push(id)
       if !opts.dump_tokens {
-        print_raw(piece)
+        match decode_error {
+          Some(_) => ()
+          None =>
+            match stream.push(id) {
+              Ok(text) => print_raw(text)
+              Err(e) => decode_error = Some(e.message())
+            }
+        }
       }
     },
   )
@@ -240,6 +268,25 @@ fn run_generate(args : Array[String]) -> Int32 {
       1
     }
     Ok(stats) => {
+      if !opts.dump_tokens {
+        let failure = match decode_error {
+          Some(e) => Some(e)
+          None =>
+            match stream.finish() {
+              Ok(_) => None
+              // A length-limited turn may stop mid-character; that is a valid
+              // prefix, not corruption. EOS must land on a boundary.
+              Err(e) => if stats.hit_eos { Some(e.message()) } else { None }
+            }
+        }
+        match failure {
+          Some(e) => {
+            println("error: \{e}")
+            return 1
+          }
+          None => ()
+        }
+      }
       println("")
       println(
         "[\{stats.generated_tokens} tokens, \{(stats.tokens_per_second()).to_string()} tok/s, hit_eos=\{stats.hit_eos}]",
@@ -334,10 +381,13 @@ fn run_chat(args : Array[String]) -> Int32 {
     if failed {
       return 1
     }
-    // Decode, re-decoding the accumulated tokens each step so a character split
-    // across tokens is never printed as broken bytes. The carriage return lets
-    // the growing text overwrite the previous line.
+    // Stream through an incremental decoder so a character split across tokens
+    // is held back until its final byte arrives. The carriage return lets the
+    // growing text overwrite the previous line.
     let produced : Array[Int32] = []
+    let stream = engine.tokenizer.stream_decoder()
+    let mut shown = ""
+    let mut decode_error : String? = None
     let mut next = turn_tokens[turn_tokens.length() - 1]
     let mut hit_eos = false
     print_raw("bot> ")
@@ -363,17 +413,40 @@ fn run_chat(args : Array[String]) -> Int32 {
         break
       }
       produced.push(sampled)
-      print_raw("\rbot> " + engine.tokenizer.decode(produced))
+      match decode_error {
+        Some(_) => ()
+        None =>
+          match stream.push(sampled) {
+            Ok(text) => {
+              shown = shown + text
+              print_raw("\rbot> " + shown)
+            }
+            Err(e) => decode_error = Some(e.message())
+          }
+      }
       next = sampled
       pos = pos + 1
     }
     println("")
-    ignore(hit_eos)
+    match decode_error {
+      Some(e) => {
+        println("error: \{e}")
+        return 1
+      }
+      None =>
+        match stream.finish() {
+          Ok(_) => ()
+          // Cutting a turn at max_tokens can split a character; EOS cannot.
+          Err(e) =>
+            if hit_eos {
+              println("error: \{e.message()}")
+              return 1
+            }
+        }
+    }
     // Feed the assistant's turn back into the cache so the next turn attends
     // over it.
-    let assistant = engine.tokenizer.encode(
-      engine.tokenizer.decode(produced) + "<|im_end|>\n",
-    )
+    let assistant = engine.tokenizer.encode(shown + "<|im_end|>\n")
     for t in assistant {
       if pos >= cfg.context_length {
         break

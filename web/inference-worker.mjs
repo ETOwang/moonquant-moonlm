@@ -38,9 +38,11 @@ self.onmessage = ({ data }) => {
         const now = performance.now();
         if (first === null) first = now;
         count++;
-        // Decode the complete prefix: UTF-8 characters can span tokens.
+        // Decode the complete prefix: UTF-8 characters can span tokens, and a
+        // lossy decode would flash U+FFFD at the tail.
         const ids = engine.moonlm_last_tokens();
-        send('token', { text: engine.moonlm_decode(handle, ids), count,
+        const text = engine.moonlm_decode_prefix(handle, ids);
+        send('token', { text, count,
           prefillRate: nPrompt / Math.max((first - start) / 1000, 0.001),
           decodeRate: (count - 1) / Math.max((now - first) / 1000, 0.001) });
       };
@@ -51,8 +53,13 @@ self.onmessage = ({ data }) => {
       const ids = Array.from(engine.moonlm_last_tokens());
       const reason = stats[2] === 1 ? 'eos' : mode === 'chat' && engine.moonlm_repetition_stopped()
         ? 'repetition' : 'length';
-      send('done', { stats: Array.from(stats), ids, reason,
-        text: engine.moonlm_decode(handle, ids) });
+      // Strict at EOS: the finished turn must not hide corruption behind
+      // U+FFFD. A length-limited turn may legitimately end mid-character, so
+      // use the complete prefix instead.
+      const text = reason === 'eos' ? engine.moonlm_decode_strict(handle, ids)
+        : engine.moonlm_decode_prefix(handle, ids);
+      if (reason === 'eos' && !text && engine.moonlm_last_error()) throw new Error(engine.moonlm_last_error());
+      send('done', { stats: Array.from(stats), ids, reason, text });
     } else {
       throw new Error('unknown request: ' + type);
     }

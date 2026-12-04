@@ -121,16 +121,26 @@ fn run(model_path : String, prompt : String, max_tokens : Int32) -> Int32 {
   println("prompt: \{prompt}")
   println("---")
   // The callback fires once per generated token, so text streams as it is
-  // produced. A multi-byte character can span two tokens, which is why the
-  // summary below is printed by the engine's own decode rather than stitched
-  // together here.
+  // produced. A multi-byte character can span two tokens; the incremental
+  // decoder holds the incomplete tail until the next token completes it.
+  let stream = engine.tokenizer.stream_decoder()
+  let mut decode_error : String? = None
   let result = @engine.Engine::generate(
     engine,
     prompt,
     max_tokens,
     @sampler.Greedy,
     42UL,
-    fn(_id, piece) { print_raw(piece) },
+    fn(id, _piece) {
+      match decode_error {
+        Some(_) => ()
+        None =>
+          match stream.push(id) {
+            Ok(text) => print_raw(text)
+            Err(e) => decode_error = Some(e.message())
+          }
+      }
+    },
   )
   println("")
   println("---")
@@ -140,6 +150,21 @@ fn run(model_path : String, prompt : String, max_tokens : Int32) -> Int32 {
       1
     }
     Ok(stats) => {
+      let failure = match decode_error {
+        Some(e) => Some(e)
+        None =>
+          match stream.finish() {
+            Ok(_) => None
+            Err(e) => if stats.hit_eos { Some(e.message()) } else { None }
+          }
+      }
+      match failure {
+        Some(e) => {
+          println("error: generation failed: \{e}")
+          return 1
+        }
+        None => ()
+      }
       println(
         "\{stats.generated_tokens} tokens, \{stats.tokens_per_second().to_string()} tok/s, hit_eos=\{stats.hit_eos}, prefill \{stats.prefill_seconds.to_string()} s",
       )

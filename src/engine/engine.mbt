@@ -140,7 +140,12 @@ pub impl Engine for PureEngine with fn decode(
   self : PureEngine,
   tokens : Array[Int32],
 ) -> Result[String, String] {
-  Ok(self.tokenizer.decode(tokens))
+  // A caller may stop at a token limit in the middle of a character; return
+  // the complete prefix and still fail on malformed bytes or invalid ids.
+  match self.tokenizer.decode_prefix(tokens) {
+    Ok(text) => Ok(text)
+    Err(e) => Err(e.message())
+  }
 }
 
 ///|
@@ -278,7 +283,18 @@ pub fn PureEngine::generate_text(
     Ok(s) => s
     Err(e) => return Err(e)
   }
-  Ok((self.tokenizer.decode(collected), stats))
+  // A turn that stopped at the token limit can end mid-character; only an EOS
+  // completion is required to end on a character boundary.
+  let decoded = if stats.hit_eos {
+    self.tokenizer.decode_strict(collected)
+  } else {
+    self.tokenizer.decode_prefix(collected)
+  }
+  let text = match decoded {
+    Ok(t) => t
+    Err(e) => return Err(e.message())
+  }
+  Ok((text, stats))
 }
 
 ///|

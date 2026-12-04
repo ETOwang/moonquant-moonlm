@@ -54,6 +54,15 @@ pub(all) suberror TokenizerError {
   EmptyToken(index~ : Int32)
   /// The merges array references tokens absent from the vocab.
   MergeNotInVocab(index~ : Int32, token~ : String)
+  /// A token id is outside the loaded vocabulary.
+  InvalidTokenId(id~ : Int32)
+  /// A vocabulary token contains a character outside the GPT-2 byte mapping,
+  /// so decoding it would silently drop bytes.
+  InvalidTokenBytes(index~ : Int32, codepoint~ : Int32)
+  /// Decoded bytes are not valid UTF-8 at `offset`.
+  MalformedUtf8(offset~ : Int32)
+  /// The token stream ended in the middle of a UTF-8 sequence.
+  IncompleteUtf8(pending~ : Int32)
 }
 
 ///|
@@ -75,6 +84,13 @@ fn tk_err_string(e : TokenizerError) -> String {
     EmptyToken(index~) => "tokenizer.ggml.tokens[\{index}] is empty"
     MergeNotInVocab(index~, token~) =>
       "merges[\{index}] references token \"\{token}\" not present in the vocab"
+    InvalidTokenId(id~) => "token id \{id} is outside the vocabulary"
+    InvalidTokenBytes(index~, codepoint~) =>
+      "token \{index} contains code point U+\{codepoint.to_string()} outside the GPT-2 byte mapping"
+    MalformedUtf8(offset~) =>
+      "token stream is not valid UTF-8 at byte \{offset}"
+    IncompleteUtf8(pending~) =>
+      "token stream ends with \{pending} byte(s) of an incomplete UTF-8 sequence"
   }
 }
 
@@ -373,6 +389,236 @@ pub fn Tokenizer::decode(self : Tokenizer, tokens : Array[Int32]) -> String {
   }
   let out_bytes = Bytes::from_array(bytes[:n])
   @utf8.decode_lossy(out_bytes.exact_view())
+}
+
+///|
+/// Raw bytes represented by one token id.
+///
+/// Unlike `decode`, this reports an out-of-range id or a vocabulary character
+/// outside the GPT-2 byte mapping instead of skipping it: either one means the
+/// token stream would be silently corrupted.
+fn Tokenizer::token_bytes(
+  self : Tokenizer,
+  id : Int32,
+) -> Result[Array[Byte], TokenizerError] {
+  if id < 0 || id >= self.vocab.length() {
+    return Err(InvalidTokenId(id~))
+  }
+  let out : Array[Byte] = []
+  for ch in self.vocab[id] {
+    let b = codepoint_to_byte(ch.to_int())
+    if b < 0 {
+      return Err(InvalidTokenBytes(index=id, codepoint=ch.to_int()))
+    }
+    out.push(b.to_byte())
+  }
+  Ok(out)
+}
+
+///|
+/// Length of the UTF-8 sequence introduced by `b`, or 0 when `b` cannot start
+/// one.
+fn utf8_sequence_length(b : Int32) -> Int32 {
+  if b < 0x80 {
+    1
+  } else if b >= 0xC2 && b <= 0xDF {
+    2
+  } else if b >= 0xE0 && b <= 0xEF {
+    3
+  } else if b >= 0xF0 && b <= 0xF4 {
+    4
+  } else {
+    0
+  }
+}
+
+///|
+fn is_utf8_continuation(b : Int32) -> Bool {
+  b >= 0x80 && b <= 0xBF
+}
+
+///|
+/// Byte offset where the complete UTF-8 prefix ends.
+///
+/// Bytes after that offset are an incomplete trailing sequence: a multi-byte
+/// character may continue in the next token, so they are buffered, not an
+/// error. A byte that cannot start a sequence, or a bad continuation byte, is
+/// reported because no later token can repair it.
+fn complete_utf8_prefix(bytes : Array[Byte]) -> Result[Int32, TokenizerError] {
+  let mut pos = 0
+  let n = bytes.length()
+  while pos < n {
+    let b = bytes[pos].to_int()
+    let need = utf8_sequence_length(b)
+    if need == 0 {
+      return Err(MalformedUtf8(offset=pos))
+    }
+    if pos + need > n {
+      break
+    }
+    if need >= 2 {
+      let b1 = bytes[pos + 1].to_int()
+      if !is_utf8_continuation(b1) {
+        return Err(MalformedUtf8(offset=pos + 1))
+      }
+      // Reject overlong forms, surrogates and values above U+10FFFF at the
+      // constrained second byte.
+      if (b == 0xE0 && b1 < 0xA0) ||
+        (b == 0xED && b1 > 0x9F) ||
+        (b == 0xF0 && b1 < 0x90) ||
+        (b == 0xF4 && b1 > 0x8F) {
+        return Err(MalformedUtf8(offset=pos + 1))
+      }
+      for k = 2; k < need; k = k + 1 {
+        if !is_utf8_continuation(bytes[pos + k].to_int()) {
+          return Err(MalformedUtf8(offset=pos + k))
+        }
+      }
+    }
+    pos = pos + need
+  }
+  Ok(pos)
+}
+
+///|
+fn strict_decode_bytes(bytes : Array[Byte]) -> Result[String, TokenizerError] {
+  let raw = Bytes::from_array(bytes)
+  Ok(@utf8.decode(raw.exact_view())) catch {
+    _ => Err(MalformedUtf8(offset=0))
+  }
+}
+
+///|
+fn Tokenizer::decode_bytes(
+  self : Tokenizer,
+  tokens : Array[Int32],
+) -> Result[Array[Byte], TokenizerError] {
+  let bytes : Array[Byte] = []
+  for id in tokens {
+    let piece = match self.token_bytes(id) {
+      Ok(p) => p
+      Err(e) => return Err(e)
+    }
+    for b in piece {
+      bytes.push(b)
+    }
+  }
+  Ok(bytes)
+}
+
+///|
+/// Decode token ids to text, failing instead of substituting U+FFFD.
+///
+/// Use this wherever the answer is stored or returned to another program: a
+/// lossy decode hides a corrupt token stream behind replacement characters.
+pub fn Tokenizer::decode_strict(
+  self : Tokenizer,
+  tokens : Array[Int32],
+) -> Result[String, TokenizerError] {
+  let bytes = match self.decode_bytes(tokens) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let complete = match complete_utf8_prefix(bytes) {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  if complete != bytes.length() {
+    return Err(IncompleteUtf8(pending=bytes.length() - complete))
+  }
+  strict_decode_bytes(bytes)
+}
+
+///|
+/// Decode the longest complete UTF-8 prefix, for display while generation is
+/// still running.
+///
+/// An incomplete trailing character is expected mid-stream and is dropped;
+/// malformed bytes and invalid ids still fail.
+pub fn Tokenizer::decode_prefix(
+  self : Tokenizer,
+  tokens : Array[Int32],
+) -> Result[String, TokenizerError] {
+  let bytes = match self.decode_bytes(tokens) {
+    Ok(b) => b
+    Err(e) => return Err(e)
+  }
+  let complete = match complete_utf8_prefix(bytes) {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  let head : Array[Byte] = []
+  for i = 0; i < complete; i = i + 1 {
+    head.push(bytes[i])
+  }
+  strict_decode_bytes(head)
+}
+
+///|
+/// Incremental decoder that keeps an incomplete trailing UTF-8 sequence until
+/// the next token completes it.
+///
+/// `push` returns only complete characters, so a caller can print each return
+/// value immediately without ever emitting U+FFFD for a character split across
+/// tokens. `finish` reports a stream that ends mid-sequence.
+pub(all) struct DecodeStream {
+  tokenizer : Tokenizer
+  pending : Array[Byte]
+}
+
+///|
+pub fn Tokenizer::stream_decoder(self : Tokenizer) -> DecodeStream {
+  { tokenizer: self, pending: [], }
+}
+
+///|
+pub fn DecodeStream::push(
+  self : DecodeStream,
+  id : Int32,
+) -> Result[String, TokenizerError] {
+  let piece = match self.tokenizer.token_bytes(id) {
+    Ok(p) => p
+    Err(e) => return Err(e)
+  }
+  for b in piece {
+    self.pending.push(b)
+  }
+  let complete = match complete_utf8_prefix(self.pending) {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  if complete == 0 {
+    return Ok("")
+  }
+  let head : Array[Byte] = []
+  for i = 0; i < complete; i = i + 1 {
+    head.push(self.pending[i])
+  }
+  let text = match strict_decode_bytes(head) {
+    Ok(t) => t
+    Err(e) => return Err(e)
+  }
+  let rest : Array[Byte] = []
+  for i = complete; i < self.pending.length(); i = i + 1 {
+    rest.push(self.pending[i])
+  }
+  self.pending.clear()
+  for b in rest {
+    self.pending.push(b)
+  }
+  Ok(text)
+}
+
+///|
+/// Assert the stream ended on a character boundary.
+pub fn DecodeStream::finish(
+  self : DecodeStream,
+) -> Result[Unit, TokenizerError] {
+  if self.pending.length() == 0 {
+    Ok(())
+  } else {
+    Err(IncompleteUtf8(pending=self.pending.length()))
+  }
 }
 
 ///|

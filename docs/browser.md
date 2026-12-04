@@ -47,8 +47,10 @@ The page never executes generated Python or claims that generation is a calculat
 The original synchronous callback plus setInterval did not let the page repaint
 during generation. It has been replaced with worker messages. The model buffer
 is transferred to the worker rather than cloned; synchronous MoonBit inference
-never runs on the UI thread. Streaming updates decode the entire token prefix
-to handle characters split across token boundaries. Live rates are estimates;
+never runs on the UI thread. Streaming updates decode the complete UTF-8
+prefix of the accumulated token ids, so a character split across tokens is
+held until its final byte; the final text uses strict decoding and reports
+corruption instead of substituting U+FFFD. Live rates are estimates;
 the final counters use the engine's phase timings.
 
 Stop terminates the worker immediately, retains partial text, and releases the

@@ -109,9 +109,9 @@ let last_tokens : Array[Int32] = []
 ///
 /// `temperature <= 0` means greedy. `on_token` receives the raw piece for the
 /// token, which is not always valid text on its own — a multi-byte character
-/// can span two tokens — so a caller that must show text immediately should
-/// expect a replacement character occasionally and correct it on the next
-/// piece. The accumulated text from `moonlm_generate_text` is always correct.
+/// can span two tokens. The page therefore re-decodes the accumulated ids from
+/// `moonlm_last_tokens` for display, and the final text uses
+/// `moonlm_decode_strict` so corruption is reported rather than replaced.
 #export_name("moonlm_generate")
 pub fn moonlm_generate(
   handle : Int32,
@@ -189,6 +189,63 @@ pub fn moonlm_decode(handle : Int32, ids : FixedArray[Int32]) -> String {
         tokens.push(ids[i])
       }
       engine.tokenizer.decode(tokens)
+    }
+  }
+}
+
+///|
+/// Decode the complete UTF-8 prefix of the generated ids.
+///
+/// While generation is running the last token may end mid-character; dropping
+/// that tail is correct for display, whereas a lossy decode would flash U+FFFD.
+/// Malformed bytes still fail.
+#export_name("moonlm_decode_prefix")
+pub fn moonlm_decode_prefix(handle : Int32, ids : FixedArray[Int32]) -> String {
+  match engine_of(handle) {
+    Err(e) => {
+      fail(e) |> ignore
+      ""
+    }
+    Ok(engine) => {
+      let tokens : Array[Int32] = []
+      for i = 0; i < ids.length(); i = i + 1 {
+        tokens.push(ids[i])
+      }
+      match engine.tokenizer.decode_prefix(tokens) {
+        Ok(text) => text
+        Err(e) => {
+          fail(e.message()) |> ignore
+          ""
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Decode the final token sequence, failing instead of substituting U+FFFD.
+///
+/// `moonlm_decode` stays lossy for intermediate streaming prefixes, where a
+/// trailing incomplete character is expected.
+#export_name("moonlm_decode_strict")
+pub fn moonlm_decode_strict(handle : Int32, ids : FixedArray[Int32]) -> String {
+  match engine_of(handle) {
+    Err(e) => {
+      fail(e) |> ignore
+      ""
+    }
+    Ok(engine) => {
+      let tokens : Array[Int32] = []
+      for i = 0; i < ids.length(); i = i + 1 {
+        tokens.push(ids[i])
+      }
+      match engine.tokenizer.decode_strict(tokens) {
+        Ok(text) => text
+        Err(e) => {
+          fail(e.message()) |> ignore
+          ""
+        }
+      }
     }
   }
 }

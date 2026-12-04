@@ -5,6 +5,12 @@ Publish order: soehi/gguf -> soehi/moonlm -> soehi/edgeflow.
 
 ## Unreleased
 
+- Decode token streams incrementally instead of per token: a UTF-8 character
+  split across byte-level BPE tokens is now held until its final byte, so
+  `tokenize`, `generate` and `chat` no longer print U+FFFD for valid text.
+  Strict decode rejects out-of-range ids, unmappable vocabulary entries and
+  malformed or incomplete UTF-8; the native CLI exits nonzero instead of
+  reporting success on a corrupted stream.
 - Clarify browser model guidance: SmolLM2-135M is for lightweight English
   demos; chat-format detection does not validate answer quality, and small
   Qwen models still require checking their answers.
