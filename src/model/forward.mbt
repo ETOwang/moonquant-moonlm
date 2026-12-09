@@ -609,6 +609,14 @@ pub fn Model::forward(
   self : Model,
   token : Int32,
   pos : Int32,
+  output_projection? : (FixedArray[Float], FixedArray[Float]) -> Result[
+    Unit,
+    ModelError,
+  ],
+  matrix_projection? : (Matrix, FixedArray[Float], FixedArray[Float]) -> Result[
+    Unit,
+    ModelError,
+  ],
 ) -> Result[Unit, ModelError] {
   let cfg = self.config
   if pos >= self.cache.limit {
@@ -635,6 +643,20 @@ pub fn Model::forward(
   let n_head_kv = cfg.n_head_kv
   let kv_dim = cfg.kv_dim()
   let sc = self.scratch
+  fn project(
+    weight : Matrix,
+    x : FixedArray[Float],
+    y : FixedArray[Float],
+  ) -> Unit raise ModelError {
+    if matrix_projection is Some(hook) && weight.ty.id == 8 {
+      match hook(weight, x, y) {
+        Ok(_) => ()
+        Err(error) => raise error
+      }
+    } else {
+      weight.matvec(x, y)
+    }
+  }
   // 1. Token embedding: row `token` of the embedding matrix.
   match self.token_embd.dequant_row(token, sc.hidden) {
     Ok(_) => ()
@@ -645,9 +667,13 @@ pub fn Model::forward(
     // 2. Pre-attention RMSNorm.
     rms_norm(sc.hidden, lw.attn_norm.data, sc.normed, n_embd, cfg.rms_eps)
     // 3. Q/K/V projections.
-    lw.wq.matvec(sc.normed, sc.q)
-    lw.wk.matvec(sc.normed, sc.k)
-    lw.wv.matvec(sc.normed, sc.v)
+    try {
+      project(lw.wq, sc.normed, sc.q)
+      project(lw.wk, sc.normed, sc.k)
+      project(lw.wv, sc.normed, sc.v)
+    } catch {
+      error => return Err(error)
+    }
     // Qwen2 biases, applied after the projection and before RoPE. llama-family
     // files have none, in which case this costs one option check each.
     add_bias_opt(sc.q, lw.bq, n_embd)
@@ -730,18 +756,32 @@ pub fn Model::forward(
       }
     }
     // 7. Output projection + residual.
-    lw.wo.matvec(sc.attn, sc.proj)
+    project(lw.wo, sc.attn, sc.proj) catch {
+      error => return Err(error)
+    }
     for i = 0; i < n_embd; i = i + 1 {
       sc.hidden[i] = sc.hidden[i] + sc.proj[i]
     }
     // 8. Pre-FFN RMSNorm and SwiGLU.
     rms_norm(sc.hidden, lw.ffn_norm.data, sc.normed, n_embd, cfg.rms_eps)
     // Gate and up share their input, so one fused pass computes both.
-    matvec_pair(lw.w_gate, lw.w_up, sc.normed, sc.gate, sc.up)
+    if matrix_projection is Some(_) &&
+      (lw.w_gate.ty.id == 8 || lw.w_up.ty.id == 8) {
+      try {
+        project(lw.w_gate, sc.normed, sc.gate)
+        project(lw.w_up, sc.normed, sc.up)
+      } catch {
+        error => return Err(error)
+      }
+    } else {
+      matvec_pair(lw.w_gate, lw.w_up, sc.normed, sc.gate, sc.up)
+    }
     for i = 0; i < cfg.n_ff; i = i + 1 {
       sc.gate[i] = silu(sc.gate[i]) * sc.up[i]
     }
-    lw.w_down.matvec(sc.gate, sc.proj)
+    project(lw.w_down, sc.gate, sc.proj) catch {
+      error => return Err(error)
+    }
     for i = 0; i < n_embd; i = i + 1 {
       sc.hidden[i] = sc.hidden[i] + sc.proj[i]
     }
@@ -749,8 +789,15 @@ pub fn Model::forward(
   ignore(kv_dim)
   // 9. Final norm and LM head.
   rms_norm(sc.hidden, self.output_norm.data, sc.normed, n_embd, cfg.rms_eps)
-  self.output.matvec(sc.normed, sc.logits)
-  Ok(())
+  match output_projection {
+    Some(project) => project(sc.normed, sc.logits)
+    None =>
+      try project(self.output, sc.normed, sc.logits) catch {
+        error => Err(error)
+      } noraise {
+        _ => Ok(())
+      }
+  }
 }
 
 ///|
